@@ -817,17 +817,40 @@ Body.prototype.applyLocalImpulse = function(localImpulse, localPoint){
 };
 
 var Body_updateMassProperties_halfExtents = new Vec3();
+var Body_updateMassProperties_com = new Vec3();
+var Body_updateMassProperties_shapeInertia = new Vec3();
 
 /**
  * Should be called whenever you change the body shape or mass.
  * @method updateMassProperties
  */
 Body.prototype.updateMassProperties = function(){
-    var halfExtents = Body_updateMassProperties_halfExtents;
-
     this.invMass = this.mass > 0 ? 1.0 / this.mass : 0;
     var I = this.inertia;
     var fixed = this.fixedRotation;
+
+    if (this.type !== Body.DYNAMIC || this.shapes.length <= 1) {
+        this._updateMassPropertiesAABB(I);
+    } else {
+        this._updateMassPropertiesCompound(I);
+    }
+
+    this.invInertia.set(
+        I.x > 0 && !fixed ? 1.0 / I.x : 0,
+        I.y > 0 && !fixed ? 1.0 / I.y : 0,
+        I.z > 0 && !fixed ? 1.0 / I.z : 0
+    );
+    this.updateInertiaWorld(true);
+};
+
+/**
+ * Original AABB-based mass properties calculation.
+ * Used for static/kinematic bodies and single-shape bodies.
+ * @method _updateMassPropertiesAABB
+ * @param {Vec3} I Output inertia vector
+ */
+Body.prototype._updateMassPropertiesAABB = function(I){
+    var halfExtents = Body_updateMassProperties_halfExtents;
 
     // Approximate with AABB box
     this.computeAABB();
@@ -837,13 +860,67 @@ Body.prototype.updateMassProperties = function(){
         (this.aabb.upperBound.z-this.aabb.lowerBound.z) / 2
     );
     Box.calculateInertia(halfExtents, this.mass, I);
+};
 
-    this.invInertia.set(
-        I.x > 0 && !fixed ? 1.0 / I.x : 0,
-        I.y > 0 && !fixed ? 1.0 / I.y : 0,
-        I.z > 0 && !fixed ? 1.0 / I.z : 0
-    );
-    this.updateInertiaWorld(true);
+/**
+ * Compute mass properties for multi-shape dynamic bodies using
+ * per-shape inertias and the parallel axis theorem.
+ * Also recalculates the center of mass and adjusts shape offsets.
+ * @method _updateMassPropertiesCompound
+ * @param {Vec3} I Output inertia vector
+ */
+Body.prototype._updateMassPropertiesCompound = function(I){
+    var shapes = this.shapes;
+    var offsets = this.shapeOffsets;
+    var N = shapes.length;
+
+    // Step 1: Calculate total volume and center of mass
+    var totalVolume = 0;
+    var com = Body_updateMassProperties_com;
+    com.set(0, 0, 0);
+
+    for (var i = 0; i < N; i++) {
+        var vol = shapes[i].volume();
+        totalVolume += vol;
+        com.x += offsets[i].x * vol;
+        com.y += offsets[i].y * vol;
+        com.z += offsets[i].z * vol;
+    }
+
+    if (totalVolume > 0) {
+        com.scale(1 / totalVolume, com);
+    }
+
+    // Step 2: Shift shape offsets relative to the new COM
+    for (var i = 0; i < N; i++) {
+        offsets[i].x -= com.x;
+        offsets[i].y -= com.y;
+        offsets[i].z -= com.z;
+    }
+
+    // Step 3: Calculate total inertia about the COM
+    I.set(0, 0, 0);
+    var localInertia = Body_updateMassProperties_shapeInertia;
+
+    for (var i = 0; i < N; i++) {
+        var shape = shapes[i];
+        var mass_i = totalVolume > 0 ? this.mass * shapes[i].volume() / totalVolume : this.mass / N;
+
+        // Shape's local inertia about its own center
+        shape.calculateLocalInertia(mass_i, localInertia);
+        I.x += localInertia.x;
+        I.y += localInertia.y;
+        I.z += localInertia.z;
+
+        // Parallel axis theorem: I += m * (d^2*I - d*d^T)
+        // Diagonal components: d_y^2+d_z^2, d_x^2+d_z^2, d_x^2+d_y^2
+        var dx = offsets[i].x;
+        var dy = offsets[i].y;
+        var dz = offsets[i].z;
+        I.x += mass_i * (dy * dy + dz * dz);
+        I.y += mass_i * (dx * dx + dz * dz);
+        I.z += mass_i * (dx * dx + dy * dy);
+    }
 };
 
 /**
