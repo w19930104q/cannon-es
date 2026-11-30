@@ -63,7 +63,7 @@ GSSolver.prototype.solve = function(dt,world){
     lambda.length = Neq;
     for(var i=0; i!==Neq; i++){
         var c = equations[i];
-        lambda[i] = 0.0;
+        lambda[i] = c.multiplier * h;
         Bs[i] = c.computeB(h);
         invCs[i] = 1.0 / c.computeC();
     }
@@ -77,6 +77,13 @@ GSSolver.prototype.solve = function(dt,world){
                 wlambda=b.wlambda;
             vlambda.set(0,0,0);
             wlambda.set(0,0,0);
+        }
+
+        // Warm-start: pre-inject initial lambda into vlambda / wlambda
+        for(var i=0; i!==Neq; i++){
+            if(lambda[i] !== 0.0){
+                equations[i].addToWlambda(lambda[i]);
+            }
         }
 
         // Iterate over equations
