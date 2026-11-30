@@ -30,7 +30,7 @@ ArrayCollisionMatrix.prototype.get = function(i, j) {
         j = i;
         i = temp;
     }
-    return this.matrix[(i*(i + 1)>>1) + j-1];
+    return this.matrix[(i*(i - 1)>>1) + j];
 };
 
 /**
@@ -48,7 +48,7 @@ ArrayCollisionMatrix.prototype.set = function(i, j, value) {
         j = i;
         i = temp;
     }
-    this.matrix[(i*(i + 1)>>1) + j-1] = value ? 1 : 0;
+    this.matrix[(i*(i - 1)>>1) + j] = value ? 1 : 0;
 };
 
 /**

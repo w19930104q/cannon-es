@@ -430,7 +430,25 @@ World.prototype.remove = function(body){
             bodies[i].index = i;
         }
 
+        // Clean up contacts and friction equations involving the removed body
+        var contacts = this.contacts;
+        for(var ci = contacts.length - 1; ci >= 0; ci--){
+            var c = contacts[ci];
+            if(c.bi === body || c.bj === body){
+                contacts.splice(ci, 1);
+            }
+        }
+        var feq = this.frictionEquations;
+        for(var fi = feq.length - 1; fi >= 0; fi--){
+            var f = feq[fi];
+            if(f.bi === body || f.bj === body){
+                feq.splice(fi, 1);
+            }
+        }
+
         this.collisionMatrix.setNumObjects(n);
+        this.collisionMatrixPrevious.setNumObjects(n);
+
         this.removeBodyEvent.body = body;
         delete this.idToBodyMap[body.id];
         this.dispatchEvent(this.removeBodyEvent);
