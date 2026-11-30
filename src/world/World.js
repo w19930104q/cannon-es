@@ -960,8 +960,16 @@ World.prototype.emitContactEvents = (function(){
 
         if(hasBeginContact){
             for (var i = 0, l = additions.length; i < l; i += 2) {
-                beginContactEvent.bodyA = this.getBodyById(additions[i]);
-                beginContactEvent.bodyB = this.getBodyById(additions[i+1]);
+                var bodyA = this.getBodyById(additions[i]);
+                var bodyB = this.getBodyById(additions[i+1]);
+                if (!bodyA || !bodyB) { continue; }
+                // Cross-validate with collision matrix: must be in contact this
+                // step and not have been in contact last step.
+                if (!this.collisionMatrix.get(bodyA, bodyB) || this.collisionMatrixPrevious.get(bodyA, bodyB)) {
+                    continue;
+                }
+                beginContactEvent.bodyA = bodyA;
+                beginContactEvent.bodyB = bodyB;
                 this.dispatchEvent(beginContactEvent);
             }
             beginContactEvent.bodyA = beginContactEvent.bodyB = null;
@@ -969,8 +977,17 @@ World.prototype.emitContactEvents = (function(){
 
         if(hasEndContact){
             for (var i = 0, l = removals.length; i < l; i += 2) {
-                endContactEvent.bodyA = this.getBodyById(removals[i]);
-                endContactEvent.bodyB = this.getBodyById(removals[i+1]);
+                var bodyA = this.getBodyById(removals[i]);
+                var bodyB = this.getBodyById(removals[i+1]);
+                if (!bodyA || !bodyB) { continue; }
+                // Cross-validate with collision matrices: must have been in
+                // contact last step and not be in contact this step.
+                if (!this.collisionMatrixPrevious.get(bodyA, bodyB) ||
+                    this.collisionMatrix.get(bodyA, bodyB)) {
+                    continue;
+                }
+                endContactEvent.bodyA = bodyA;
+                endContactEvent.bodyB = bodyB;
                 this.dispatchEvent(endContactEvent);
             }
             endContactEvent.bodyA = endContactEvent.bodyB = null;
