@@ -344,7 +344,61 @@ module.exports = {
         testCollisionMatrix(ObjectCollisionMatrix);
 
         test.done();
-    },
+    },    sleepWakeContact: function(test) {
+        var world = new World({
+            gravity: new Vec3(0, 0, 0),
+            allowSleep: true
+        });
 
+        // Box A: stationary, will sleep
+        var boxA = new Body({ mass: 1 });
+        boxA.addShape(new Box(new Vec3(0.5, 0.5, 0.5)));
+        boxA.position.set(0, 0, 0);
+        boxA.sleepSpeedLimit = 0.15;
+        boxA.sleepTimeLimit = 0.3;
+        world.addBody(boxA);
+
+        var dt = 1 / 60;
+        // Sleep through threshold
+        for (var i = 0; i < 60; i++) world.step(dt);
+        test.equal(boxA.sleepState, Body.SLEEPING, 'Box A should be SLEEPING after timeout');
+
+        // Box B: starts close to A, moving toward it
+        // B half-extent 0.5, placed at x=-1.05 so broadphase detects pair immediately
+        var boxB = new Body({ mass: 1 });
+        boxB.addShape(new Box(new Vec3(0.5, 0.5, 0.5)));
+        boxB.position.set(-1.05, 0, 0);
+        boxB.velocity.set(2.0, 0, 0);
+        world.addBody(boxB);
+
+        // Step 3 frames, capture positions and velocities
+        var frames = [];
+        for (var f = 0; f < 3; f++) {
+            world.step(dt);
+            frames.push({
+                aPos: boxA.position.clone(),
+                aVel: boxA.velocity.clone(),
+                bPos: boxB.position.clone(),
+                bVel: boxB.velocity.clone()
+            });
+        }
+
+        // Frame 3: boxes should have collided — A must have moved
+        var aMoved = !frames[2].aVel.almostEquals(new Vec3(0, 0, 0));
+        test.ok(aMoved, 'Box A should have non-zero velocity by frame 3 after collision');
+
+        // Print the 3-frame trajectory as required
+        console.log('\n=== sleepWakeContact trajectory (3 frames) ===');
+        for (var f = 0; f < 3; f++) {
+            var fr = frames[f];
+            console.log('Frame ' + (f + 1) + ':');
+            console.log('  A pos=(' + fr.aPos.x.toFixed(6) + ',' + fr.aPos.y.toFixed(6) + ',' + fr.aPos.z.toFixed(6) +
+                        ') vel=(' + fr.aVel.x.toFixed(6) + ',' + fr.aVel.y.toFixed(6) + ',' + fr.aVel.z.toFixed(6) + ')');
+            console.log('  B pos=(' + fr.bPos.x.toFixed(6) + ',' + fr.bPos.y.toFixed(6) + ',' + fr.bPos.z.toFixed(6) +
+                        ') vel=(' + fr.bVel.x.toFixed(6) + ',' + fr.bVel.y.toFixed(6) + ',' + fr.bVel.z.toFixed(6) + ')');
+        }
+
+        test.done();
+    }
 
 };

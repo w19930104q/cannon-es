@@ -611,7 +611,7 @@ World.prototype.internalStep = function(dt){
     // Add gravity to all objects
     for(i=0; i!==N; i++){
         var bi = bodies[i];
-        if(bi.type === DYNAMIC){ // Only for dynamic bodies
+        if(bi.type === DYNAMIC && bi.sleepState !== Body.SLEEPING){
             var f = bi.force, m = bi.mass;
             f.x += m*gx;
             f.y += m*gy;
@@ -647,6 +647,50 @@ World.prototype.internalStep = function(dt){
     }
 
     this.collisionMatrixTick();
+
+    // Wake up sleeping bodies that have a new broadphase pair with a fast-moving awake body
+    for(i=0; i!==p1.length; i++){
+        var bi = p1[i],
+            bj = p2[i];
+
+        if( bi.allowSleep &&
+            bi.type === Body.DYNAMIC &&
+            bi.sleepState === Body.SLEEPING &&
+            bj.sleepState === Body.AWAKE &&
+            bj.type !== Body.STATIC
+        ){
+            var speedSquaredB = bj.velocity.norm2() + bj.angularVelocity.norm2();
+            var speedLimitSquaredB = Math.pow(bj.sleepSpeedLimit,2);
+            if(speedSquaredB >= speedLimitSquaredB*2){
+                bi.wakeUp();
+                if(bi.type === DYNAMIC){
+                    var f = bi.force, m = bi.mass;
+                    f.x += m*gx;
+                    f.y += m*gy;
+                    f.z += m*gz;
+                }
+            }
+        }
+
+        if( bj.allowSleep &&
+            bj.type === Body.DYNAMIC &&
+            bj.sleepState === Body.SLEEPING &&
+            bi.sleepState === Body.AWAKE &&
+            bi.type !== Body.STATIC
+        ){
+            var speedSquaredA = bi.velocity.norm2() + bi.angularVelocity.norm2();
+            var speedLimitSquaredA = Math.pow(bi.sleepSpeedLimit,2);
+            if(speedSquaredA >= speedLimitSquaredA*2){
+                bj.wakeUp();
+                if(bj.type === DYNAMIC){
+                    var f = bj.force, m = bj.mass;
+                    f.x += m*gx;
+                    f.y += m*gy;
+                    f.z += m*gz;
+                }
+            }
+        }
+    }
 
     // Generate contacts
     if(doProfiling){ profilingStart = performance.now(); }
@@ -829,6 +873,12 @@ World.prototype.internalStep = function(dt){
         if(bi._wakeUpAfterNarrowphase){
             bi.wakeUp();
             bi._wakeUpAfterNarrowphase = false;
+            if(bi.type === DYNAMIC){
+                var f = bi.force, m = bi.mass;
+                f.x += m*gx;
+                f.y += m*gy;
+                f.z += m*gz;
+            }
         }
     }
 

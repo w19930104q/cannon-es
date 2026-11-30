@@ -493,7 +493,7 @@ Body.sleepEvent = {
  * @param {Number} time The world time in seconds
  */
 Body.prototype.sleepTick = function(time){
-    if(this.allowSleep){
+    if(this.allowSleep && this.type === Body.DYNAMIC){
         var sleepState = this.sleepState;
         var speedSquared = this.velocity.norm2() + this.angularVelocity.norm2();
         var speedLimitSquared = Math.pow(this.sleepSpeedLimit,2);
